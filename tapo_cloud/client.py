@@ -8,17 +8,22 @@ device happens over the local network directly with the device's IP, which
 is handled elsewhere.
 """
 import uuid
+import base64
 import requests
 
 CLOUD_URL = "https://wap.tplinkcloud.com"
 
-# Device "deviceType" prefixes that we care about for this node server.
-# Cameras, hubs, routers, etc. are ignored.
-SUPPORTED_DEVICE_TYPES = (
-    "SMART.TAPOPLUG",
-    "SMART.TAPOBULB",
-    "SMART.TAPOSWITCH",
-    "SMART.TAPOSTRIP",
+# Keywords looked for in the "deviceType" field to identify lights, plugs,
+# switches and strips. Cameras, hubs, robovacs, routers, etc. are ignored.
+# Matched as a substring (not a strict prefix) since TP-Link uses several
+# deviceType families (e.g. SMART.TAPOxxxx, IOT.SMARTPLUGSWITCH, ...).
+SUPPORTED_DEVICE_KEYWORDS = (
+    "PLUG",
+    "BULB",
+    "SWITCH",
+    "STRIP",
+    "LIGHT",
+    "DIMMER",
 )
 
 
@@ -34,6 +39,7 @@ class TapoCloudClient:
         self.password = password
         self.logger = logger
         self.token = None
+        self.app_server_url = None
         # A stable id for this "app install". Any UUID works.
         self.terminal_uuid = str(uuid.uuid4())
 
@@ -42,11 +48,11 @@ class TapoCloudClient:
             self.logger.debug(msg)
 
     def _post(self, method, params, use_token=False, timeout=10):
-        url = CLOUD_URL
+        url = self.app_server_url or CLOUD_URL
         if use_token:
             if not self.token:
                 raise TapoCloudError("Not logged in, no token available")
-            url = "{}?token={}".format(CLOUD_URL, self.token)
+            url = "{}?token={}".format(url, self.token)
 
         payload = {"method": method, "params": params}
         self._log("POST {} method={}".format(url, method))
@@ -77,6 +83,9 @@ class TapoCloudClient:
         self.token = result.get("token")
         if not self.token:
             raise TapoCloudError("Login succeeded but no token was returned")
+        # Some accounts are served by a regional endpoint; use it for
+        # subsequent calls if the login response provided one.
+        self.app_server_url = result.get("appServerUrl") or self.app_server_url
         return self.token
 
     def get_device_list(self):
@@ -96,4 +105,14 @@ class TapoCloudClient:
         need to be confirmed later via the device's local API.
         """
         device_type = (device.get("deviceType") or "").upper()
-        return any(device_type.startswith(t) for t in SUPPORTED_DEVICE_TYPES)
+        return any(keyword in device_type for keyword in SUPPORTED_DEVICE_KEYWORDS)
+
+    @staticmethod
+    def decode_alias(alias):
+        """The cloud API returns the device 'alias' base64-encoded."""
+        if not alias:
+            return alias
+        try:
+            return base64.b64decode(alias).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return alias

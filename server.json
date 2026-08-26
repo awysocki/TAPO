@@ -10,7 +10,7 @@
 	"longPoll": "300",
 	"testMode": false,
 	"logLevel": "DEBUG",
-	"profile_version": "1.0.0",
+	"profile_version": "1.0.1",
 	"version": "2026.8.1",
 	"credits": [
 		{

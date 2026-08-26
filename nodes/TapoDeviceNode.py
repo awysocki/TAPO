@@ -1,5 +1,7 @@
 import udi_interface
 
+from tapo_cloud import TapoCloudClient
+
 LOGGER = udi_interface.LOGGER
 
 
@@ -26,7 +28,7 @@ class TapoDeviceNode(udi_interface.Node):
         self.setDriver('ST', 1 if self.device.get('status') == 1 else 0)
         LOGGER.info(
             "Tapo device '%s' model=%s type=%s deviceId=%s status=%s",
-            self.device.get('alias'),
+            TapoCloudClient.decode_alias(self.device.get('alias')),
             self.device.get('deviceModel'),
             self.device.get('deviceType'),
             self.device.get('deviceId'),

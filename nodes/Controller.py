@@ -39,7 +39,7 @@ class TapoController(udi_interface.Node):
     def __init__(self, polyglot, primary, address, name):
         super(TapoController, self).__init__(polyglot, primary, address, name)
         self.poly = polyglot
-        self.name = 'Tapo Controller'
+        self.name = 'TAPO Devices'
         self.username = None
         self.password = None
 
@@ -53,7 +53,7 @@ class TapoController(udi_interface.Node):
         self.poly.subscribe(self.poly.POLL, self.poll)
 
         self.poly.ready()
-        self.poly.addNode(self)
+        self.poly.addNode(self, rename=True)
 
     def start(self):
         self.poly.updateProfile()
@@ -113,14 +113,20 @@ class TapoController(udi_interface.Node):
 
         self.Notices.delete('cloud_error')
         LOGGER.info('discover: found %d device(s) on the Tapo account', len(devices))
+        for device in devices:
+            LOGGER.info(
+                "discover: seen alias='%s' deviceType=%s model=%s status=%s",
+                TapoCloudClient.decode_alias(device.get('alias')), device.get('deviceType'),
+                device.get('deviceModel'), device.get('status'),
+            )
 
         supported = [d for d in devices if TapoCloudClient.is_supported_device(d)]
         LOGGER.info('discover: %d device(s) are lights/plugs/switches', len(supported))
 
         for device in supported:
             address = self._address_for(device)
-            name = device.get('alias') or device.get('deviceModel') or address
-            self.poly.addNode(TapoDeviceNode(self.poly, self.address, address, name, device))
+            name = TapoCloudClient.decode_alias(device.get('alias')) or device.get('deviceModel') or address
+            self.poly.addNode(TapoDeviceNode(self.poly, self.address, address, name, device), rename=True)
 
         if not supported:
             self.Notices['no_devices'] = (
