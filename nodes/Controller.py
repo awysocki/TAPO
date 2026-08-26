@@ -1,0 +1,154 @@
+import hashlib
+
+import udi_interface
+
+from nodes import TapoDeviceNode
+from tapo_cloud import TapoCloudClient, TapoCloudError
+
+LOGGER = udi_interface.LOGGER
+Custom = udi_interface.Custom
+
+
+class TapoController(udi_interface.Node):
+    """
+    Controller node. Handles the Tapo cloud login/credentials and
+    discovery of devices (lights, plugs, switches) registered to the
+    account.
+    """
+
+    id = 'controller'
+    drivers = [{'driver': 'ST', 'value': 1, 'uom': 2}]
+
+    # Field definitions shown to the user in the "Custom Configuration
+    # Parameters" section of the dashboard. These are pushed to Polyglot
+    # on start() so the fields exist up front instead of the user having
+    # to add them manually.
+    TYPED_PARAMS = [
+        {
+            'name': 'tapo_username',
+            'title': 'Tapo/TP-Link Cloud Username (email)',
+            'isRequired': True,
+        },
+        {
+            'name': 'tapo_password',
+            'title': 'Tapo/TP-Link Cloud Password',
+            'isRequired': True,
+        },
+    ]
+
+    def __init__(self, polyglot, primary, address, name):
+        super(TapoController, self).__init__(polyglot, primary, address, name)
+        self.poly = polyglot
+        self.name = 'Tapo Controller'
+        self.username = None
+        self.password = None
+
+        self.Notices = Custom(polyglot, 'notices')
+        self.TypedParameters = Custom(polyglot, 'customtypedparams')
+        self.TypedData = Custom(polyglot, 'customtypeddata')
+
+        self.poly.subscribe(self.poly.START, self.start, address)
+        self.poly.subscribe(self.poly.CUSTOMTYPEDPARAMS, self.typedParameterHandler)
+        self.poly.subscribe(self.poly.CUSTOMTYPEDDATA, self.typedDataHandler)
+        self.poly.subscribe(self.poly.POLL, self.poll)
+
+        self.poly.ready()
+        self.poly.addNode(self)
+
+    def start(self):
+        self.poly.updateProfile()
+        self.poly.setCustomParamsDoc()
+        # Define the input fields up front so they show up in the
+        # dashboard even before the user has entered anything.
+        self.TypedParameters.load(self.TYPED_PARAMS, True)
+        self.setDriver('ST', 1)
+        self.check_params()
+        self.discover()
+
+    def typedParameterHandler(self, params):
+        self.TypedParameters.load(params)
+
+    def typedDataHandler(self, params):
+        self.TypedData.load(params)
+        had_creds = bool(self.username and self.password)
+        self.check_params()
+        if not had_creds and self.username and self.password:
+            self.discover()
+
+    def poll(self, flag):
+        if 'longPoll' in flag:
+            LOGGER.debug('longPoll (controller)')
+        else:
+            LOGGER.debug('shortPoll (controller)')
+
+    def check_params(self):
+        self.Notices.clear()
+
+        self.username = self.TypedData.tapo_username
+        self.password = self.TypedData.tapo_password
+
+        if not self.username or not self.password:
+            self.Notices['auth'] = (
+                'Please set your Tapo/TP-Link Cloud Username and Password in '
+                'the configuration page.'
+            )
+
+    def discover(self, *args, **kwargs):
+        if not self.username or not self.password:
+            LOGGER.error('discover: missing tapo_username/tapo_password, cannot log in')
+            return
+
+        client = TapoCloudClient(self.username, self.password, logger=LOGGER)
+        try:
+            client.login()
+            devices = client.get_device_list()
+        except TapoCloudError as e:
+            LOGGER.error('discover: Tapo cloud login/list failed: %s', e)
+            self.Notices['cloud_error'] = 'Tapo cloud error: {}'.format(e)
+            return
+        except Exception as e:
+            LOGGER.error('discover: unexpected error talking to Tapo cloud: %s', e, exc_info=True)
+            self.Notices['cloud_error'] = 'Unexpected error contacting Tapo cloud: {}'.format(e)
+            return
+
+        self.Notices.delete('cloud_error')
+        LOGGER.info('discover: found %d device(s) on the Tapo account', len(devices))
+
+        supported = [d for d in devices if TapoCloudClient.is_supported_device(d)]
+        LOGGER.info('discover: %d device(s) are lights/plugs/switches', len(supported))
+
+        for device in supported:
+            address = self._address_for(device)
+            name = device.get('alias') or device.get('deviceModel') or address
+            self.poly.addNode(TapoDeviceNode(self.poly, self.address, address, name, device))
+
+        if not supported:
+            self.Notices['no_devices'] = (
+                'Logged in to Tapo cloud but found no light/plug/switch '
+                'devices on this account.'
+            )
+        else:
+            self.Notices.delete('no_devices')
+
+    @staticmethod
+    def _address_for(device):
+        """ISY node addresses must be <= 14 characters, lowercase alnum."""
+        device_id = device.get('deviceId', '')
+        digest = hashlib.sha1(device_id.encode('utf-8')).hexdigest()
+        return 'd' + digest[:13]
+
+    def query(self, command=None):
+        nodes = self.poly.getNodes()
+        for node in nodes:
+            nodes[node].reportDrivers()
+
+    def delete(self):
+        LOGGER.info('Tapo node server being deleted')
+
+    def stop(self):
+        LOGGER.debug('Tapo NodeServer stopped.')
+
+    commands = {
+        'QUERY': query,
+        'DISCOVER': discover,
+    }

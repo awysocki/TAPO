@@ -1,0 +1,9 @@
+# controller
+ND-controller-NAME = Tapo Controller
+CMD-ctl-QUERY-NAME = Query
+CMD-ctl-DISCOVER-NAME = Re-Discover
+ST-ctl-ST-NAME = NodeServer Online
+
+# tapodevice
+ND-tapodevice-NAME = Tapo Device
+ST-tapodev-ST-NAME = Online

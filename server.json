@@ -1,0 +1,34 @@
+{
+	"name": "TapoNodeServer",
+	"docs": "https://github.com/UniversalDevicesInc/udi-poly-template-python",
+	"type": "python3",
+	"executable": "tapo-poly.py",
+	"install": "install.sh",
+	"description": "TP-Link Tapo cloud integration node server. Logs in to the Tapo/TP-Link cloud account, pulls the list of registered devices and creates ISY nodes for lights, plugs and switches.",
+	"notice": "Your Tapo cloud username and password are required in the configuration page.",
+	"shortPoll": "120",
+	"longPoll": "300",
+	"testMode": false,
+	"logLevel": "DEBUG",
+	"profile_version": "1.0.0",
+	"version": "2026.8.1",
+	"credits": [
+		{
+			"title": "TapoNodeServer: a NodeServer for TP-Link Tapo Integration",
+			"author": "",
+			"version": "2026.8.1",
+			"date": "",
+			"source": "",
+			"license": ""
+		}
+	],
+	"store": {
+		"developer": "",
+		"purchaseOptions": [
+			{
+				"isPerpetual": true,
+				"price": 0
+			}
+		]
+	}
+}
