@@ -132,9 +132,13 @@ class TapoController(udi_interface.Node):
         LOGGER.info('discover: %d device(s) are lights/plugs/switches', len(supported))
 
         local_macs = {}
+        target = self._broadcast_target()
         try:
-            local_macs = discover_local_devices(self.username, self.password, timeout=8)
-            LOGGER.info('discover: found %d device(s) on the local network', len(local_macs))
+            local_macs = discover_local_devices(self.username, self.password, timeout=8, target=target)
+            LOGGER.info(
+                "discover: found %d device(s) on the local network (broadcast target=%s)",
+                len(local_macs), target,
+            )
         except Exception as e:
             LOGGER.error('discover: local network discovery failed: %s', e, exc_info=True)
 
@@ -162,6 +166,25 @@ class TapoController(udi_interface.Node):
             )
         else:
             self.Notices.delete('no_devices')
+
+    def _broadcast_target(self):
+        """
+        The generic 255.255.255.255 broadcast doesn't always reach devices
+        from PG3's network context, so use the subnet broadcast address
+        Polyglot already reports for its interface (e.g. 192.168.3.255).
+        """
+        net_info = getattr(self.poly, 'network_interface', None)
+        if isinstance(net_info, dict) and net_info.get('broadcast'):
+            return net_info['broadcast']
+        getter = getattr(self.poly, 'getNetworkInterface', None)
+        if getter:
+            try:
+                net_info = getter()
+                if isinstance(net_info, dict):
+                    return net_info.get('broadcast')
+            except Exception as e:
+                LOGGER.debug('_broadcast_target: getNetworkInterface failed: %s', e)
+        return None
 
     @staticmethod
     def _address_for(device):
