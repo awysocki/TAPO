@@ -10,8 +10,8 @@
 	"longPoll": "300",
 	"testMode": false,
 	"logLevel": "DEBUG",
-	"profile_version": "1.0.1",
-	"version": "2026.8.1",
+	"profile_version": "1.0.2",
+	"version": "2026.8.2",
 	"credits": [
 		{
 			"title": "TapoNodeServer: a NodeServer for TP-Link Tapo Integration",

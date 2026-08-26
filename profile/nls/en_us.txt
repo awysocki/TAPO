@@ -7,3 +7,6 @@ ST-ctl-ST-NAME = NodeServer Online
 # tapodevice
 ND-tapodevice-NAME = Tapo Device
 ST-tapodev-ST-NAME = Online
+CMD-tapodev-DON-NAME = On
+CMD-tapodev-DOF-NAME = Off
+CMD-tapodev-QUERY-NAME = Query

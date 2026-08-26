@@ -4,6 +4,7 @@ import udi_interface
 
 from nodes import TapoDeviceNode
 from tapo_cloud import TapoCloudClient, TapoCloudError
+from tapo_local import discover_local_devices, normalize_mac
 
 LOGGER = udi_interface.LOGGER
 Custom = udi_interface.Custom
@@ -46,10 +47,13 @@ class TapoController(udi_interface.Node):
         self.Notices = Custom(polyglot, 'notices')
         self.TypedParameters = Custom(polyglot, 'customtypedparams')
         self.TypedData = Custom(polyglot, 'customtypeddata')
+        # Persists node address -> last known local IP across restarts.
+        self.LocalHosts = Custom(polyglot, 'customdata')
 
         self.poly.subscribe(self.poly.START, self.start, address)
         self.poly.subscribe(self.poly.CUSTOMTYPEDPARAMS, self.typedParameterHandler)
         self.poly.subscribe(self.poly.CUSTOMTYPEDDATA, self.typedDataHandler)
+        self.poly.subscribe(self.poly.CUSTOMDATA, self.customDataHandler)
         self.poly.subscribe(self.poly.POLL, self.poll)
 
         self.poly.ready()
@@ -74,6 +78,9 @@ class TapoController(udi_interface.Node):
         self.check_params()
         if not had_creds and self.username and self.password:
             self.discover()
+
+    def customDataHandler(self, data):
+        self.LocalHosts.load(data)
 
     def poll(self, flag):
         if 'longPoll' in flag:
@@ -124,10 +131,29 @@ class TapoController(udi_interface.Node):
         supported = [d for d in devices if TapoCloudClient.is_supported_device(d)]
         LOGGER.info('discover: %d device(s) are lights/plugs/switches', len(supported))
 
+        local_macs = {}
+        try:
+            local_macs = discover_local_devices(self.username, self.password, timeout=8)
+            LOGGER.info('discover: found %d device(s) on the local network', len(local_macs))
+        except Exception as e:
+            LOGGER.error('discover: local network discovery failed: %s', e, exc_info=True)
+
         for device in supported:
             address = self._address_for(device)
             name = TapoCloudClient.decode_alias(device.get('alias')) or device.get('deviceModel') or address
-            self.poly.addNode(TapoDeviceNode(self.poly, self.address, address, name, device), rename=True)
+
+            mac = normalize_mac(device.get('deviceMac'))
+            host = local_macs.get(mac) or self.LocalHosts.get(address)
+            if host:
+                self.LocalHosts[address] = host
+            else:
+                LOGGER.warning("discover: no local IP found yet for '%s' (mac=%s)", name, mac)
+
+            node = TapoDeviceNode(
+                self.poly, self.address, address, name, device,
+                host=host, username=self.username, password=self.password,
+            )
+            self.poly.addNode(node, rename=True)
 
         if not supported:
             self.Notices['no_devices'] = (
