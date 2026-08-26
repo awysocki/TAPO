@@ -115,10 +115,11 @@ class TapoController(udi_interface.Node):
         LOGGER.info('discover: found %d device(s) on the Tapo account', len(devices))
         for device in devices:
             LOGGER.info(
-                "discover: seen alias='%s' deviceType=%s model=%s status=%s",
+                "discover: seen alias='%s' deviceType=%s model=%s status=%s role=%s",
                 TapoCloudClient.decode_alias(device.get('alias')), device.get('deviceType'),
-                device.get('deviceModel'), device.get('status'),
+                device.get('deviceModel'), device.get('status'), device.get('role'),
             )
+            LOGGER.debug('discover: raw device data: %s', device)
 
         supported = [d for d in devices if TapoCloudClient.is_supported_device(d)]
         LOGGER.info('discover: %d device(s) are lights/plugs/switches', len(supported))
