@@ -43,6 +43,7 @@ class TapoController(udi_interface.Node):
         self.name = 'TAPO Devices'
         self.username = None
         self.password = None
+        self._discovered = False
 
         self.Notices = Custom(polyglot, 'notices')
         self.TypedParameters = Custom(polyglot, 'customtypedparams')
@@ -67,7 +68,9 @@ class TapoController(udi_interface.Node):
         self.TypedParameters.load(self.TYPED_PARAMS, True)
         self.setDriver('ST', 1)
         self.check_params()
-        self.discover()
+        if self.username and self.password and not self._discovered:
+            self._discovered = True
+            self.discover()
 
     def typedParameterHandler(self, params):
         self.TypedParameters.load(params)
@@ -76,7 +79,8 @@ class TapoController(udi_interface.Node):
         self.TypedData.load(params)
         had_creds = bool(self.username and self.password)
         self.check_params()
-        if not had_creds and self.username and self.password:
+        if not had_creds and self.username and self.password and not self._discovered:
+            self._discovered = True
             self.discover()
 
     def customDataHandler(self, data):

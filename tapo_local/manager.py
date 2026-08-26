@@ -24,14 +24,16 @@ def discover_local_devices(username, password, timeout=8, target=None):
 
     Returns a dict of {normalized_mac: host}. Newer Tapo devices require
     the TP-Link cloud username/password to authenticate; older Kasa
-    devices ignore them.
+    devices ignore them. The local KLAP handshake is case-sensitive on
+    the email even though the cloud login is not, so it's normalized to
+    lowercase here.
     """
     async def _run():
         kwargs = {'discovery_timeout': timeout}
         if target:
             kwargs['target'] = target
         if username and password:
-            kwargs['username'] = username
+            kwargs['username'] = username.strip().lower()
             kwargs['password'] = password
 
         found = await Discover.discover(**kwargs)
@@ -43,6 +45,9 @@ def discover_local_devices(username, password, timeout=8, target=None):
                 mac = normalize_mac(getattr(dev, 'mac', None))
                 if mac:
                     result[mac] = host
+            except Exception:
+                # One misbehaving/unauthenticated device shouldn't block the rest.
+                pass
             finally:
                 disconnect = getattr(dev, 'disconnect', None)
                 if disconnect:
@@ -60,7 +65,7 @@ def connect_device(host, username=None, password=None):
     async def _run():
         kwargs = {}
         if username and password:
-            kwargs['username'] = username
+            kwargs['username'] = username.strip().lower()
             kwargs['password'] = password
         dev = await Discover.discover_single(host, **kwargs)
         await dev.update()
