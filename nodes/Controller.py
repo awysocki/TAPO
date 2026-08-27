@@ -45,6 +45,23 @@ class TapoController(udi_interface.Node):
             'title': 'Local device owner Password (optional, only if devices are shared from another account)',
             'isRequired': False,
         },
+        {
+            'name': 'device_ip_overrides',
+            'title': 'Manual Device IP Overrides (use if LAN discovery misses a device)',
+            'isList': True,
+            'params': [
+                {
+                    'name': 'mac',
+                    'title': 'Device MAC Address (see logs, with or without colons)',
+                    'isRequired': True,
+                },
+                {
+                    'name': 'ip',
+                    'title': 'Local IP Address',
+                    'isRequired': True,
+                },
+            ],
+        },
     ]
 
     def __init__(self, polyglot, primary, address, name):
@@ -55,6 +72,7 @@ class TapoController(udi_interface.Node):
         self.password = None
         self.local_username = None
         self.local_password = None
+        self.device_ip_overrides = {}
         self._discovered = False
 
         self.Notices = Custom(polyglot, 'notices')
@@ -116,6 +134,12 @@ class TapoController(udi_interface.Node):
         self.local_username = self.TypedData.local_username or self.username
         self.local_password = self.TypedData.local_password or self.password
 
+        overrides = self.TypedData.device_ip_overrides or []
+        self.device_ip_overrides = {
+            normalize_mac(o.get('mac')): o.get('ip')
+            for o in overrides if o.get('mac') and o.get('ip')
+        }
+
         if not self.username or not self.password:
             self.Notices['auth'] = (
                 'Please set your Tapo/TP-Link Cloud Username and Password in '
@@ -169,7 +193,7 @@ class TapoController(udi_interface.Node):
             name = TapoCloudClient.decode_alias(device.get('alias')) or device.get('deviceModel') or address
 
             mac = normalize_mac(device.get('deviceMac'))
-            host = local_macs.get(mac) or self.LocalHosts.get(address)
+            host = self.device_ip_overrides.get(mac) or local_macs.get(mac) or self.LocalHosts.get(address)
             if host:
                 self.LocalHosts[address] = host
             else:
