@@ -35,6 +35,16 @@ class TapoController(udi_interface.Node):
             'title': 'Tapo/TP-Link Cloud Password',
             'isRequired': True,
         },
+        {
+            'name': 'local_username',
+            'title': 'Local device owner Username (optional, only if devices are shared from another account)',
+            'isRequired': False,
+        },
+        {
+            'name': 'local_password',
+            'title': 'Local device owner Password (optional, only if devices are shared from another account)',
+            'isRequired': False,
+        },
     ]
 
     def __init__(self, polyglot, primary, address, name):
@@ -43,6 +53,8 @@ class TapoController(udi_interface.Node):
         self.name = 'TAPO Devices'
         self.username = None
         self.password = None
+        self.local_username = None
+        self.local_password = None
         self._discovered = False
 
         self.Notices = Custom(polyglot, 'notices')
@@ -97,6 +109,12 @@ class TapoController(udi_interface.Node):
 
         self.username = self.TypedData.tapo_username
         self.password = self.TypedData.tapo_password
+        # Newer Tapo/Kasa devices derive their local encryption key from
+        # the account that *owns* the device. If these devices are only
+        # shared to the cloud account above, local auth needs the actual
+        # owner's credentials instead.
+        self.local_username = self.TypedData.local_username or self.username
+        self.local_password = self.TypedData.local_password or self.password
 
         if not self.username or not self.password:
             self.Notices['auth'] = (
@@ -138,7 +156,7 @@ class TapoController(udi_interface.Node):
         local_macs = {}
         target = self._broadcast_target()
         try:
-            local_macs = discover_local_devices(self.username, self.password, timeout=8, target=target)
+            local_macs = discover_local_devices(self.local_username, self.local_password, timeout=8, target=target)
             LOGGER.info(
                 "discover: found %d device(s) on the local network (broadcast target=%s)",
                 len(local_macs), target,
@@ -159,7 +177,7 @@ class TapoController(udi_interface.Node):
 
             node = TapoDeviceNode(
                 self.poly, self.address, address, name, device,
-                host=host, username=self.username, password=self.password,
+                host=host, username=self.local_username, password=self.local_password,
             )
             self.poly.addNode(node, rename=True)
 
